@@ -1,29 +1,27 @@
-version: "3.8"
-
 services:
   mongodb:
-    build: 
+    build:
       context: ./mongodb
       dockerfile: Dockerfile
     image: gangadhar3011/mongodb:v1
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "command -v mongo >/dev/null 2>&1 && mongo --eval \"db.adminCommand('ping')\" >/dev/null 2>&1 || (command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 27017)"]
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" localhost:27017/test | grep -q 1"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
     volumes:
       - mongodb:/data/db
-  
+
   redis:
-    build: 
+    build:
       context: ./redis
       dockerfile: Dockerfile
     image: gangadhar3011/redis:v1
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "command -v redis-cli >/dev/null 2>&1 && redis-cli ping >/dev/null 2>&1 || (command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 6379)"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -32,87 +30,103 @@ services:
       - redis:/data
 
   mysql:
-    build: 
+    build:
       context: ./mysql
       dockerfile: Dockerfile
     image: gangadhar3011/mysql:v1
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "command -v mysqladmin >/dev/null 2>&1 && mysqladmin ping -h 127.0.0.1 >/dev/null 2>&1 || (command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 3306)"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 30s
     environment:
-      MYSQL_ROOT_PASSWORD: changeme_root_password
-      MYSQL_DATABASE: roboshop
-      MYSQL_USER: roboshop
-      MYSQL_PASSWORD: roboshoppass
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-RoboShop@1}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-cities}
+      MYSQL_USER: ${MYSQL_USER:-shipping}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-RoboShop@1}
     volumes:
       - mysql:/var/lib/mysql
 
   rabbitmq:
-    build: 
+    build:
       context: ./rabbitmq
       dockerfile: Dockerfile
     image: gangadhar3011/rabbitmq:v1
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 5672"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 30s
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-roboshop}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-roboshop123}
     volumes:
       - rabbitmq:/var/lib/rabbitmq
-  
+
   catalogue:
     build:
       context: ./catalogue
       dockerfile: Dockerfile
     image: gangadhar3011/catalogue:v1
     depends_on:
-      - mongodb
-  
+      mongodb:
+        condition: service_healthy
+
   user:
-    build: 
+    build:
       context: ./user
       dockerfile: Dockerfile
     image: gangadhar3011/user:v1
     depends_on:
-      - redis
-      - mongodb
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
 
   cart:
-    build: 
+    build:
       context: ./cart
       dockerfile: Dockerfile
     image: gangadhar3011/cart:v1
     depends_on:
-      - redis
-      - catalogue
-  
+      redis:
+        condition: service_healthy
+      catalogue:
+        condition: service_started
+
   shipping:
-    build: 
+    build:
       context: ./shipping
       dockerfile: Dockerfile
     image: gangadhar3011/shipping:v1
     depends_on:
-      - cart
-      - mysql
-    
+      cart:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+
   payment:
-    build: 
+    build:
       context: ./payment
       dockerfile: Dockerfile
     image: gangadhar3011/payment:v1
+    environment:
+      AMQP_USER: ${RABBITMQ_DEFAULT_USER:-roboshop}
+      AMQP_PASS: ${RABBITMQ_DEFAULT_PASS:-roboshop123}
     depends_on:
-      - rabbitmq
-      - cart
-      - user
+      rabbitmq:
+        condition: service_healthy
+      cart:
+        condition: service_started
+      user:
+        condition: service_started
 
   frontend:
-    build: 
+    build:
       context: ./frontend
       dockerfile: Dockerfile
     image: gangadhar3011/frontend:v1

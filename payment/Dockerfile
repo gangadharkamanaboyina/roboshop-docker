@@ -21,11 +21,9 @@ FROM python:3.9.25-alpine3.21
 EXPOSE 8080
 WORKDIR /opt/server
 # Runtime deps only
-RUN apk add --no-cache pcre
-    # Create non-root group/user with GID/UID 1001 to match uwsgi config
-    # ensure the group with GID 1001 exists so uwsgi can setgid(1001)
-    RUN addgroup -S -g 1001 roboshop \
-     && adduser -S -u 1001 -G roboshop roboshop
+RUN apk add --no-cache pcre \
+    && addgroup -S -g 1001 roboshop \
+    && adduser -S -u 1001 -G roboshop roboshop
 # Copy installed packages from builder
 COPY --from=builder /install /usr/local 
 # Copy app files

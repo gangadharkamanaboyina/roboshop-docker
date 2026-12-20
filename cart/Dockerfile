@@ -7,7 +7,7 @@ FROM node:20.19-alpine
 RUN addgroup -S roboshop && adduser -S roboshop -G roboshop
 WORKDIR /opt/app
 LABEL project="roboshop" \
-      component="catalogue"
+      component="cart"
 ENV REDIS_HOST="redis" \
     CATALOGUE_HOST="catalogue" \
     CATALOGUE_PORT="8080"
